@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QScrollArea, QFrame, QDialog, QTextEdit, QMessageBox
 )
 from PySide6.QtCore import Qt, Signal
+from utils.i18n import tr
 
 
 class ThreatDetailsDialog(QDialog):
@@ -286,10 +287,11 @@ class ThreatHistoryWidget(QWidget):
     threat_selected = Signal(dict)
     clear_history_requested = Signal()
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, ui_language: str = "en"):
         super().__init__(parent)
         self.data_rows: List[Dict[str, Any]] = []
         self.active_filter = "ALL"
+        self.ui_language = ui_language
         self._init_ui()
 
     def _init_ui(self):
@@ -299,9 +301,9 @@ class ThreatHistoryWidget(QWidget):
 
         # Header bar
         header_bar = QHBoxLayout()
-        title_lbl = QLabel("THREAT HISTORY & FORENSICS")
-        title_lbl.setStyleSheet("font-size: 12px; font-weight: 800; letter-spacing: 0.8px; color: #94A3B8;")
-        header_bar.addWidget(title_lbl)
+        self.title_lbl = QLabel(tr("history_header", self.ui_language))
+        self.title_lbl.setStyleSheet("font-size: 12px; font-weight: 800; letter-spacing: 0.8px; color: #94A3B8;")
+        header_bar.addWidget(self.title_lbl)
 
         self.count_badge = QLabel("0 EVENTS")
         self.count_badge.setStyleSheet("""
@@ -456,7 +458,7 @@ class ThreatHistoryWidget(QWidget):
             icon_lbl.setStyleSheet("font-size: 32px;")
             empty_layout.addWidget(icon_lbl)
 
-            all_clear_lbl = QLabel("ALL CLEAR — NO THREATS RECORDED")
+            all_clear_lbl = QLabel(tr("history_all_clear", self.ui_language))
             all_clear_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
             all_clear_lbl.setStyleSheet("font-size: 13px; font-weight: 700; color: #10B981; letter-spacing: 0.5px;")
             empty_layout.addWidget(all_clear_lbl)
@@ -509,6 +511,12 @@ class ThreatHistoryWidget(QWidget):
         if reply == QMessageBox.StandardButton.Yes:
             self.clear_history_requested.emit()
             self.set_threats([])
+
+    def retranslate_ui(self, lang: str = "en"):
+        self.ui_language = lang
+        self.title_lbl.setText(tr("history_header", lang))
+        self.clear_btn.setText(tr("history_clear", lang))
+        self._refresh_cards_view()
 
 
 class ThreatHistoryDialog(QDialog):

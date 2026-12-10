@@ -18,9 +18,12 @@ from PySide6.QtGui import (
 
 from config import APP_CONFIG, PROJECT_ROOT
 from desktop.settings import SettingsDialog
-from desktop.threat_history import ThreatHistoryWidget, ThreatHistoryDialog
+from desktop.threat_history import ThreatHistoryWidget, ThreatHistoryDialog, ThreatDetailsDialog
 from desktop.alert_overlay import ThreatAlertOverlay
+from desktop.voice_message_engine import ThreatVoiceContext, VoiceMessageEngine
+from desktop.voice_notifier import VoiceNotifier, SEVERITY_RANK
 from desktop.tray import SystemTrayManager
+from utils.i18n import tr
 from utils.logger import logger
 
 
@@ -34,6 +37,7 @@ class MainWindow(QMainWindow):
     pause_monitoring_requested = Signal()
     stop_monitoring_requested = Signal()
     scan_now_requested = Signal()
+    settings_updated = Signal()
 
     def __init__(self, config=APP_CONFIG, parent=None):
         super().__init__(parent)
@@ -63,6 +67,9 @@ class MainWindow(QMainWindow):
         self.active_alert = None
         self._is_quitting = False
         self._drag_pos = None
+        self.telemetry_records = []
+        self.voice_message_engine = VoiceMessageEngine()
+        self.voice_notifier = VoiceNotifier(config=self.config, parent=self)
 
         # Radar animation state
         self._radar_angle = 0
@@ -186,8 +193,9 @@ class MainWindow(QMainWindow):
         shield_icon.setStyleSheet("font-size: 13px; color: #0EA5E9;")
         top_row.addWidget(shield_icon)
 
-        title_lbl = QLabel("CYBERGUARD")
+        title_lbl = QLabel(tr("app_title", getattr(self.config, "ui_language", "en")))
         title_lbl.setStyleSheet("font-size: 11px; font-weight: 900; letter-spacing: 1.5px; color: #F8FAFC;")
+        self.title_lbl = title_lbl
         top_row.addWidget(title_lbl)
 
         version_pill = QLabel("v1.0")
@@ -232,6 +240,7 @@ class MainWindow(QMainWindow):
         scans_box.setSpacing(1)
         scans_title = QLabel("TOTAL SCANS")
         scans_title.setStyleSheet("font-size: 9px; font-weight: 800; letter-spacing: 0.8px; color: #64748B;")
+        self.scans_title_lbl = scans_title
         self.scans_val_lbl = QLabel("0")
         self.scans_val_lbl.setStyleSheet("font-size: 18px; font-weight: 900; color: #38BDF8; font-family: monospace;")
         scans_box.addWidget(scans_title)
@@ -246,6 +255,7 @@ class MainWindow(QMainWindow):
         threats_title = QLabel("ACTIVE THREATS")
         threats_title.setAlignment(Qt.AlignmentFlag.AlignRight)
         threats_title.setStyleSheet("font-size: 9px; font-weight: 800; letter-spacing: 0.8px; color: #64748B;")
+        self.threats_title_lbl = threats_title
         self.threats_val_lbl = QLabel("0")
         self.threats_val_lbl.setAlignment(Qt.AlignmentFlag.AlignRight)
         self.threats_val_lbl.setStyleSheet("font-size: 18px; font-weight: 900; color: #FBBF24; font-family: monospace;")
@@ -305,6 +315,7 @@ class MainWindow(QMainWindow):
         crit_box.setSpacing(1)
         crit_title = QLabel("HIGH / CRITICAL")
         crit_title.setStyleSheet("font-size: 9px; font-weight: 800; letter-spacing: 0.8px; color: #64748B;")
+        self.crit_title_lbl = crit_title
         self.crit_val_lbl = QLabel("0")
         self.crit_val_lbl.setStyleSheet("font-size: 16px; font-weight: 900; color: #F87171; font-family: monospace;")
         crit_box.addWidget(crit_title)
@@ -319,6 +330,7 @@ class MainWindow(QMainWindow):
         mon_title = QLabel("ACTIVE DISPLAYS")
         mon_title.setAlignment(Qt.AlignmentFlag.AlignRight)
         mon_title.setStyleSheet("font-size: 9px; font-weight: 800; letter-spacing: 0.8px; color: #64748B;")
+        self.mon_title_lbl = mon_title
         self.mon_val_lbl = QLabel("1 Display")
         self.mon_val_lbl.setAlignment(Qt.AlignmentFlag.AlignRight)
         self.mon_val_lbl.setStyleSheet("font-size: 15px; font-weight: 800; color: #A78BFA;")
@@ -482,8 +494,86 @@ class MainWindow(QMainWindow):
         self.history_dialog.activateWindow()
 
     def _open_settings(self):
-        dialog = SettingsDialog(self, config=self.config)
-        dialog.exec()
+        dialog = SettingsDialog(
+            self,
+            config=self.config,
+            telemetry_records=self.telemetry_records,
+            voice_notifier=self.voice_notifier,
+        )
+        if dialog.exec():
+            self.retranslate_ui(getattr(self.config, "ui_language", "en"))
+            self.voice_notifier.apply_volume(self.config.voice_volume)
+            self.voice_notifier.prewarm_language_async()
+            self.settings_updated.emit()
+
+    def retranslate_ui(self, lang: str = "en"):
+        """Update all visible HUD, tray, and history labels to `lang`."""
+        self.config.ui_language = lang
+        self.title_lbl.setText(tr("app_title", lang))
+        self.scans_title_lbl.setText(tr("total_scans", lang))
+        self.threats_title_lbl.setText(tr("active_threats", lang))
+        self.crit_title_lbl.setText(tr("high_critical", lang))
+        self.mon_title_lbl.setText(tr("active_displays", lang))
+        self.pause_btn.setText(tr("btn_pause", lang))
+        self.stop_btn.setText(tr("btn_stop", lang))
+        self.scan_now_btn.setText(tr("btn_scan_now", lang))
+        self.history_btn.setText(f"{tr('btn_history', lang)} ({self.threat_count})")
+        self.privacy_lbl.setText(tr("privacy_footer", lang))
+        display_word = tr("display_singular", lang) if self.monitor_count == 1 else tr("display_plural", lang)
+        self.mon_val_lbl.setText(f"{self.monitor_count} {display_word}")
+        self.tray.retranslate_ui(lang)
+        self.history_widget.retranslate_ui(lang)
+        self.update_monitoring_state(self.is_monitoring, self.is_paused)
+
+    def show_data_loss_notification(self, data: dict):
+        """
+        Display non-secret data-loss or sensitive-exposure notification on HUD,
+        Windows tray, and floating alert overlay.
+        """
+        lang = getattr(self.config, "ui_language", "en")
+        self.status_badge.setText(tr("data_loss_alert", lang))
+        self.status_badge.setStyleSheet("""
+            background-color: #450A0A;
+            color: #F87171;
+            border: 1px solid #DC2626;
+            border-radius: 12px;
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 0.8px;
+            padding: 4px 14px;
+        """)
+
+        loss_type = data.get("loss_type", "data_loss")
+        msg = data.get("message", "Potential data loss or sensitive data exposure detected.")
+        categories = data.get("categories") or [loss_type]
+        severity = data.get("severity", "High")
+
+        from PySide6.QtWidgets import QSystemTrayIcon
+        self.tray.show_message(
+            tr("data_loss_title", lang),
+            msg,
+            icon=QSystemTrayIcon.MessageIcon.Warning,
+            timeout_ms=5000,
+        )
+
+        overlay_payload = {
+            "score": 80 if str(severity).lower() in ("high", "critical") else 50,
+            "severity": severity,
+            "categories": categories,
+            "reasons": [msg],
+            "is_data_loss": True,
+            "title_override": tr("data_loss_title", lang),
+        }
+        self.show_alert_overlay(overlay_payload)
+
+    def add_telemetry_record(self, entry: dict):
+        self.telemetry_records.append(entry)
+        if len(self.telemetry_records) > 200:
+            self.telemetry_records = self.telemetry_records[-200:]
+
+    def show_worker_error(self, message: str):
+        self.status_badge.setToolTip(message)
+        logger.error(f"Worker error surfaced to UI: {message}")
 
     # -------------------------------------------------------------------------
     # State Updates & Signals
@@ -497,9 +587,10 @@ class MainWindow(QMainWindow):
         self.stop_btn.setEnabled(is_monitoring)
         self.scan_now_btn.setEnabled(True)
 
+        lang = getattr(self.config, "ui_language", "en")
         if not is_monitoring:
             self._radar_timer.stop()
-            self.status_badge.setText("IDLE • READY")
+            self.status_badge.setText(tr("idle_ready", lang))
             self.status_badge.setStyleSheet("""
                 background-color: #131E32;
                 color: #94A3B8;
@@ -510,10 +601,10 @@ class MainWindow(QMainWindow):
                 letter-spacing: 0.8px;
                 padding: 4px 14px;
             """)
-            self.start_btn.setText("▶  Start")
+            self.start_btn.setText(tr("btn_start", lang))
         elif is_paused:
             self._radar_timer.stop()
-            self.status_badge.setText("MONITORING PAUSED")
+            self.status_badge.setText(tr("monitoring_paused", lang))
             self.status_badge.setStyleSheet("""
                 background-color: #451A03;
                 color: #FBBF24;
@@ -524,10 +615,10 @@ class MainWindow(QMainWindow):
                 letter-spacing: 0.8px;
                 padding: 4px 14px;
             """)
-            self.start_btn.setText("▶  Resume")
+            self.start_btn.setText(tr("btn_resume", lang))
         else:
             self._radar_timer.start()
-            self.status_badge.setText("MONITORING ACTIVE")
+            self.status_badge.setText(tr("monitoring_active", lang))
             self.status_badge.setStyleSheet("""
                 background-color: #064E3B;
                 color: #34D399;
@@ -538,7 +629,7 @@ class MainWindow(QMainWindow):
                 letter-spacing: 0.8px;
                 padding: 4px 14px;
             """)
-            self.start_btn.setText("▶  Active")
+            self.start_btn.setText(tr("btn_active", lang))
 
         self.tray.update_state(is_monitoring, is_paused)
         self.update()
@@ -595,8 +686,49 @@ class MainWindow(QMainWindow):
         self.mon_val_lbl.setText(display_str)
         self.history_btn.setText(f"📋 History ({threats})")
 
+    def _meets_notification_severity(self, severity: str) -> bool:
+        min_sev = getattr(self.config, "min_notification_severity", "Suspicious")
+        sev_norm = str(severity or "Suspicious").capitalize()
+        return SEVERITY_RANK.get(sev_norm, 1) >= SEVERITY_RANK.get(min_sev.capitalize(), 1)
+
+    def notify_threat(self, threat_data: dict):
+        """
+        Build a context-aware, synchronized threat message from taxonomy metadata
+        and trigger visual desktop notification + spoken voice alert independently.
+        """
+        severity = str(threat_data.get("severity", "Suspicious")).capitalize()
+        if not self._meets_notification_severity(severity):
+            return
+
+        notif_lang = getattr(self.config, "notification_language", "en-IN")
+        ctx = ThreatVoiceContext(
+            threat_category=threat_data.get("threat_category", "GENERAL_SCAM"),
+            severity=severity,
+            confidence=float(threat_data.get("confidence", 0.7)),
+            detected_risk_indicators=threat_data.get("sanitized_indicators") or [],
+            recommended_user_action=threat_data.get("recommended_user_action", ""),
+            selected_language=notif_lang,
+        )
+        alert_msg = self.voice_message_engine.build_alert_message(
+            ctx,
+            global_speaker_override=getattr(self.config, "voice_speaker", ""),
+            category_speaker_overrides=getattr(self.config, "voice_category_speakers", None),
+        )
+
+        enriched = dict(threat_data)
+        enriched["visual_headline"] = alert_msg.visual_headline
+        enriched["visual_body"] = alert_msg.visual_body
+
+        if getattr(self.config, "enable_desktop_notifications", True) and self.config.enable_alert_overlay:
+            self.show_alert_overlay(enriched)
+
+        cats = "-".join(sorted(threat_data.get("categories", [])))
+        domain = threat_data.get("domain") or "none"
+        sig = f"{alert_msg.category_id}_{cats}_{domain}_{severity}"
+        self.voice_notifier.enqueue_context_alert(alert_msg, threat_signature=sig)
+
     def show_alert_overlay(self, threat_data: dict):
-        if not self.config.enable_alert_overlay:
+        if not (getattr(self.config, "enable_desktop_notifications", True) and self.config.enable_alert_overlay):
             return
         if self.active_alert:
             try:
@@ -604,12 +736,20 @@ class MainWindow(QMainWindow):
             except Exception:
                 pass
 
-        self.active_alert = ThreatAlertOverlay(threat_data, self)
-        screen_geo = self.screen().geometry()
-        x = screen_geo.width() - self.active_alert.width() - 25
-        y = screen_geo.height() - self.active_alert.height() - 60
-        self.active_alert.move(x, y)
+        self.active_alert = ThreatAlertOverlay(
+            threat_data,
+            parent=self,
+            notification_language=getattr(self.config, "notification_language", "en-IN"),
+            duration_sec=float(getattr(self.config, "notification_duration_sec", 8.0)),
+        )
+        self.active_alert.view_details_requested.connect(self._on_alert_view_details)
+        self.active_alert.position_bottom_right(monitor_id=threat_data.get("monitor_id"))
         self.active_alert.show()
+
+    def _on_alert_view_details(self, threat_data: dict):
+        self.show_and_activate()
+        dlg = ThreatDetailsDialog(threat_data, self)
+        dlg.exec()
 
     # Slot handlers
     def _on_start_clicked(self):
@@ -655,6 +795,7 @@ class MainWindow(QMainWindow):
             logger.info("Main HUD closed by user. Shutting down CyberGuard monitoring and application.")
             self._radar_timer.stop()
             self.stop_monitoring_requested.emit()
+            self.voice_notifier.stop()
             self.tray.hide()
             try:
                 self.history_dialog.close()
@@ -673,6 +814,7 @@ class MainWindow(QMainWindow):
         logger.info("Application exit requested. Halting worker and cleaning up.")
         self._radar_timer.stop()
         self.stop_monitoring_requested.emit()
+        self.voice_notifier.stop()
         self.tray.hide()
         try:
             self.history_dialog.close()

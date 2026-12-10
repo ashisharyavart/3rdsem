@@ -243,3 +243,19 @@ Run `dist\CyberGuard\CyberGuard.exe` to launch the packaged desktop application.
 3. **Sensitive Credential Scrubbing**: Any OTP numbers, payment card digits, or password tokens detected during text analysis are redacted (`[REDACTED]`) prior to entering SQLite logs or the UI.
 4. **Active Application Exclusions**: Users can specify window title keywords (e.g. `KeePass`, `Bitwarden`, `1Password`) in Settings to suspend OCR analysis whenever sensitive credential managers have foreground focus.
 
+---
+
+## 11. Multilingual Voice Alerts (Sarvam AI Bulbul v4 Flash + Offline Fallback)
+
+CyberGuard Desktop supports spoken security warnings in **English (`en-IN`)**, **Hindi (`hi-IN`)**, **Kannada (`kn-IN`)**, and **Telugu (`te-IN`)** paired with non-focus-stealing bottom-right desktop notifications.
+
+### Setup (Optional Cloud TTS Caching)
+1. Install dependencies (`pip install -r requirements.txt`).
+2. Set your Sarvam AI API key as a Windows environment variable (never hardcode it in source files):
+   ```powershell
+   $env:SARVAM_API_KEY="your_api_key_here"
+   python main.py
+   ```
+3. Only pre-approved generic severity phrases (`Suspicious`, `High`, `Critical`) are sent to `bulbul:v4-flash` to generate local `.wav` files in `%LOCALAPPDATA%\CyberGuard\audio_cache\`. Screenshots, OCR text, OTPs, passwords, and URLs are **never** uploaded.
+4. Once cached—or if `SARVAM_API_KEY` / internet is unavailable—CyberGuard plays cached voice clips or locally generated severity chimes asynchronously without blocking screen monitoring or the UI.
+

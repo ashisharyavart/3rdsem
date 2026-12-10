@@ -86,6 +86,12 @@ class RiskEngine:
         elif severe_vectors >= 2:
             raw_score = min(100.0, raw_score * 1.10)
 
+        # Standalone severe phishing URL floor (e.g. brand spoofing subdomain or raw IP login
+        # appearing in a browser address bar without accompanying body scam text).
+        # Weak signals like plain HTTP (l_score=15) or shortener alone (l_score=30) are unaffected.
+        if l_score >= 75.0:
+            raw_score = max(raw_score, l_score * 0.40)
+
         # Clamp score between 0 and 100
         score = int(round(min(100.0, max(0.0, raw_score))))
 

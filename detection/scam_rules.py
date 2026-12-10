@@ -48,6 +48,13 @@ class ScamRuleEngine:
              "Expiring urgency inducement", 50.0),
             (re.compile(r"\b(urgent verification|immediate action required|action required urgently)\b", re.IGNORECASE),
              "Urgent action demand", 65.0),
+            (re.compile(r"\b(electricity|power)\s+(?:supply\s+)?(?:will be\s+)?(?:disconnected|cut off)\b", re.IGNORECASE),
+             "Electricity disconnection threat", 75.0),
+            # Multilingual Urgency (Kannada, Hindi, Telugu)
+            (re.compile(r"(?:ತುರ್ತು|ತಕ್ಷಣ|ಕೂಡಲೇ|अति आवश्यक|तुरंत|फौरन|అత్యవసరం|తక్షణమే|వెంటనే)"),
+             "Multilingual urgency trigger", 50.0),
+            (re.compile(r"(?:ಖಾತೆ\s*(?:ಬ್ಲಾಕ್|ಸ್ಥಗಿತ|ಬಂದ್)|ಬ್ಲಾಕ್\s*ಆಗುತ್ತದೆ|खाता\s*(?:बंद|ब्लॉक)|बंद\s*हो\s*जाएगा|ఖాతా\s*(?:బ్లాక్|నిలిపివేయ|మూసివేయ)|బ్లాక్\s*అవుతుంది)"),
+             "Multilingual account suspension threat", 70.0),
         ]
 
         # 2. IMPERSONATION PATTERNS
@@ -66,12 +73,19 @@ class ScamRuleEngine:
             # Courier / Parcel delivery
             (re.compile(r"\b(fedex|dhl|ups|postal service|usps|blue dart|courier delivery|parcel pending|customs fee for package)\b", re.IGNORECASE),
              "Courier / parcel delivery impersonation", 60.0),
-            # Tech support
+            # Tech support & Remote Access
             (re.compile(r"\b(microsoft support|apple support|windows security center|tech support|geek squad)\b", re.IGNORECASE),
              "Tech support impersonation", 70.0),
+            (re.compile(r"\b(anydesk|teamviewer|quicksupport|rustdesk|ultraviewer|remote[- ]access app|share your screen code)\b", re.IGNORECASE),
+             "Remote-access application solicitation", 80.0),
             # Executive / HR authority
             (re.compile(r"\b(ceo|hr department|payroll director)\s+(?:needs|requires|requested)\b", re.IGNORECASE),
              "Executive / HR authority impersonation", 50.0),
+            # Multilingual Impersonation (Kannada, Hindi, Telugu)
+            (re.compile(r"(?:ಬ್ಯಾಂಕ್\s*(?:ಖಾತೆ|ಪರಿಶೀಲನೆ|ಸೇವೆ)|बैंक\s*(?:खाता|सत्यापन|सेवा)|బ్యాంక్\s*(?:ఖాతా|ధృవీకరణ|సేవ))"),
+             "Multilingual bank impersonation / account notice", 65.0),
+            (re.compile(r"(?:ಆದಾಯ\s*ತೆರಿಗೆ|ಪೊಲೀಸ್|आयकर\s*विभाग|पुलिस|ఆదాయపు\s*పన్ను|పోలీస్)"),
+             "Multilingual government/authority impersonation", 70.0),
         ]
 
         # 3. FINANCIAL FRAUD & SUSPICIOUS PAYMENTS
@@ -82,10 +96,17 @@ class ScamRuleEngine:
              "Unrealistic investment promise / high-yield scam", 80.0),
             (re.compile(r"\b(transfer\s+(?:(?:\$|€|£|₹)?\d+|money|funds|crypto|cash)|send\s+(?:(?:\$|€|£|₹)?\d+|money|crypto|cash|funds)|pay (?:a\s+)?(?:bill|fee))\b", re.IGNORECASE),
              "Direct fund transfer / payment solicitation", 70.0),
+            (re.compile(r"\b(upi\s*(?:pin|id|request|collect|payment)|approve\s+(?:the\s+)?upi|scan\s+(?:this\s+)?qr\s+to\s+receive)\b", re.IGNORECASE),
+             "UPI / QR payment fraud request", 80.0),
             (re.compile(r"\b(buy (?:apple|google play|amazon|steam) gift cards?)\b", re.IGNORECASE),
              "Gift card payment mechanism (common scam vector)", 90.0),
             (re.compile(r"\b(lottery winner|you have won|prize award|jackpot winner|selected for award)\b", re.IGNORECASE),
              "Prize or lottery scam lure", 85.0),
+            # Multilingual Financial / Payment Requests (Kannada, Hindi, Telugu)
+            (re.compile(r"(?:ಹಣ\s*(?:ಕಳುಹಿಸಿ|ಪಾವತಿಸಿ|ವರ್ಗಾಯಿಸಿ)|ಶುಲ್ಕ\s*ಪಾವತಿಸಿ|पैसे\s*(?:भेजें|ट्रांसफर|जमा)|शुल्क\s*दें|డబ్బు\s*(?:పంపండి|చెల్లించండి|బదిలీ)|రుసుము\s*చెల్లించండి)"),
+             "Multilingual fund transfer / payment solicitation", 75.0),
+            (re.compile(r"(?:ಲಾಟರಿ|ಬಹುಮಾನ|लॉटरी|इनाम|लाखों\s*जीते|లాటరీ|బహుమతి)"),
+             "Multilingual prize or lottery lure", 80.0),
         ]
 
         # 4. CREDENTIAL THEFT & SENSITIVE VERIFICATION
@@ -100,6 +121,13 @@ class ScamRuleEngine:
              "Urgent KYC verification lure", 75.0),
             (re.compile(r"\b(click (?:the )?(?:link|here) to (?:verify|unblock|activate|restore|update))\b", re.IGNORECASE),
              "Deceptive link action to verify account", 70.0),
+            (re.compile(r"\b(download|install)\s+(?:the\s+)?(?:attached\s+)?(?:file|update|app)?\s*\S*\.(?:apk|exe|bat|scr|msi)\b|\b(?:malicious|suspicious)\s+(?:download|attachment)\b", re.IGNORECASE),
+             "Suspicious executable or APK download prompt", 75.0),
+            # Multilingual Credential Theft (Kannada, Hindi, Telugu)
+            (re.compile(r"(?:ಒಟಿಪಿ|ಪಿನ್|ಪಾಸ್‌ವರ್ಡ್|ओटीपी|पिन|पासवर्ड|ఓటీపీ|పిన్|పాస్‌వర్డ్)\s*(?:ಹಂಚಿಕೊಳ್ಳಿ|ನಮೂದಿಸಿ|ಕಳುಹಿಸಿ|दर्ज\s*करें|साझा\s*करें|बताएं|నమోదు\s*చేయండి|షేర్\s*చేయండి|పంపండి)?"),
+             "Multilingual OTP / PIN / Credential solicitation", 80.0),
+            (re.compile(r"(?:ಕೆವೈಸಿ\s*(?:ನವೀಕರಿಸಿ|ಅಪ್‌ಡೇಟ್|ಪರಿಶೀಲನೆ)|केवाईसी\s*(?:अपडेट|सत्यापन)|కేవైసీ\s*(?:అప్డేట్|అప్‌డేట్|ధృవీకరణ))"),
+             "Multilingual urgent KYC verification lure", 75.0),
         ]
 
         # 5. FAKE JOB OPPORTUNITIES

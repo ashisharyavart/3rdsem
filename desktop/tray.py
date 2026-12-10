@@ -9,6 +9,7 @@ from PySide6.QtGui import QIcon, QAction
 from PySide6.QtCore import Signal, QObject
 
 from config import PROJECT_ROOT
+from utils.i18n import tr
 
 
 class SystemTrayManager(QObject):
@@ -84,4 +85,11 @@ class SystemTrayManager(QObject):
         self.action_start.setEnabled(not is_monitoring or is_paused)
         self.action_pause.setEnabled(is_monitoring and not is_paused)
         self.action_stop.setEnabled(is_monitoring)
+
+    def retranslate_ui(self, lang: str = "en"):
+        self.action_open.setText(tr("tray_open", lang))
+        self.action_start.setText(tr("tray_start", lang))
+        self.action_pause.setText(tr("tray_pause", lang))
+        self.action_stop.setText(tr("tray_stop", lang))
+        self.action_exit.setText(tr("tray_exit", lang))
 

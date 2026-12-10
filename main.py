@@ -5,7 +5,7 @@ and connects all UI signals.
 """
 
 import sys
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMessageBox
 from PySide6.QtCore import Qt
 
 from config import APP_CONFIG
@@ -29,6 +29,8 @@ def main():
     # Initialize repository and load prior history
     history_repo = ThreatHistoryRepository()
     window = MainWindow(config=APP_CONFIG)
+    history_repo.set_on_data_loss(window.show_data_loss_notification)
+    window.retranslate_ui(APP_CONFIG.ui_language)
 
     # Populate existing database history on startup
     prior_threats = history_repo.get_recent_threats(limit=APP_CONFIG.max_history_entries)
@@ -98,9 +100,9 @@ def main():
             monitors=window.monitor_count
         )
 
-        # 3. Trigger Alert Overlay if above threshold
+        # 3. Trigger Alert Overlay & Multilingual Voice Notification if above threshold
         if threat_data.get("score", 0) >= APP_CONFIG.alert_threshold:
-            window.show_alert_overlay(threat_data)
+            window.notify_threat(threat_data)
 
     def on_clear_history():
         history_repo.clear_history()
@@ -111,6 +113,11 @@ def main():
     worker.risk_updated.connect(on_risk_updated)
     worker.ocr_status.connect(on_ocr_status)
     worker.threat_detected.connect(on_threat_detected)
+    worker.telemetry_updated.connect(window.add_telemetry_record)
+    worker.error_occurred.connect(window.show_worker_error)
+    worker.data_loss_detected.connect(window.show_data_loss_notification)
+    worker.sensitive_exposure.connect(window.show_data_loss_notification)
+    window.settings_updated.connect(worker.reload_config)
     window.history_widget.clear_history_requested.connect(on_clear_history)
 
     # Ensure clean shutdown of worker on app exit
@@ -122,6 +129,15 @@ def main():
     app.aboutToQuit.connect(clean_exit)
 
     window.show()
+    window.voice_notifier.prewarm_language_async()
+    if APP_CONFIG.last_error:
+        QMessageBox.warning(window, "Storage Data Loss Warning", APP_CONFIG.last_error)
+        window.show_data_loss_notification({
+            "loss_type": "config_load_error",
+            "message": APP_CONFIG.last_error,
+            "severity": "High",
+            "categories": ["Storage Data Loss"],
+        })
     logger.info("CyberGuard Desktop ready.")
     return app.exec()
 
