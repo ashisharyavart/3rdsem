@@ -743,12 +743,23 @@ class MainWindow(QMainWindow):
             duration_sec=float(getattr(self.config, "notification_duration_sec", 8.0)),
         )
         self.active_alert.view_details_requested.connect(self._on_alert_view_details)
+        self.active_alert.report_requested.connect(self._on_alert_report_requested)
         self.active_alert.position_bottom_right(monitor_id=threat_data.get("monitor_id"))
         self.active_alert.show()
 
     def _on_alert_view_details(self, threat_data: dict):
         self.show_and_activate()
         dlg = ThreatDetailsDialog(threat_data, self)
+        dlg.exec()
+
+    def _on_alert_report_requested(self, threat_data: dict):
+        from desktop.reporting_dialog import ReportingGuidanceDialog
+        self.show_and_activate()
+        dlg = ReportingGuidanceDialog(
+            threat_data,
+            self,
+            ui_language=getattr(self.config, "ui_language", "en"),
+        )
         dlg.exec()
 
     # Slot handlers

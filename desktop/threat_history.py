@@ -132,12 +132,20 @@ class ThreatDetailsDialog(QDialog):
         layout.addWidget(details_box)
 
         btn_row = QHBoxLayout()
+        report_btn = QPushButton("Report Fraud (1930)")
+        report_btn.clicked.connect(lambda: self._open_reporting(item_data))
+        btn_row.addWidget(report_btn)
         btn_row.addStretch()
         close_btn = QPushButton("Close")
         close_btn.setObjectName("primaryBtn")
         close_btn.clicked.connect(self.accept)
         btn_row.addWidget(close_btn)
         layout.addLayout(btn_row)
+
+    def _open_reporting(self, item_data: Dict[str, Any]):
+        from desktop.reporting_dialog import ReportingGuidanceDialog
+        dlg = ReportingGuidanceDialog(item_data, self)
+        dlg.exec()
 
 
 class ThreatEventCard(QFrame):

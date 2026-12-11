@@ -56,6 +56,7 @@ class ThreatAlertOverlay(QDialog):
     consistent with CyberGuard's circular HUD dark theme.
     """
     view_details_requested = Signal(dict)
+    report_requested = Signal(dict)
 
     def __init__(
         self,
@@ -236,6 +237,11 @@ class ThreatAlertOverlay(QDialog):
         btn_row.addWidget(privacy_note)
         btn_row.addStretch()
 
+        report_btn = QPushButton(tr("btn_report", self.ui_language))
+        report_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        report_btn.clicked.connect(self._on_report_requested)
+        btn_row.addWidget(report_btn)
+
         details_btn = QPushButton(tr("btn_details", self.ui_language))
         details_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         details_btn.clicked.connect(self._on_view_details)
@@ -260,4 +266,9 @@ class ThreatAlertOverlay(QDialog):
     def _on_view_details(self):
         self._auto_close_timer.stop()
         self.view_details_requested.emit(self.threat_data)
+        self.close()
+
+    def _on_report_requested(self):
+        self._auto_close_timer.stop()
+        self.report_requested.emit(self.threat_data)
         self.close()
